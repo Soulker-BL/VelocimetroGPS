@@ -60,7 +60,7 @@ export default function App() {
             muted: '#929891',
             card: '#F2F3EF',
             cardText: '#171A18',
-            cardMuted: '#666C66',
+            cardMuted: '#C7CCC8',
             cardInset: '#E1E4DF',
             meterOff: '#C7CCC6',
             meterOn: '#171A18',
@@ -77,7 +77,7 @@ export default function App() {
             muted: '#838982',
             card: '#151816',
             cardText: '#F2F4EF',
-            cardMuted: '#969C95',
+            cardMuted: '#555B56',
             cardInset: '#252925',
             meterOff: '#454A45',
             meterOn: '#F2F3EF',
@@ -189,6 +189,17 @@ export default function App() {
   const shownSpeed = speed;
   const shownDistance = distance / 1000;
   const distanceUnit = 'km';
+  const estimatedRangeKm = Math.floor(fuelGallons * kmPerGallon);
+  const fuelLevel = fuelConfigured && fuelGaugeMax > 0
+    ? Math.max(0, Math.min(1, fuelGallons / fuelGaugeMax))
+    : 0;
+  const fuelBarsLit = Math.ceil(fuelLevel * 5);
+  const warningLights = [50, 56, 62, 68, 74].filter((threshold) => shownSpeed >= threshold).length;
+  const alertSpeed = shownSpeed >= 80;
+  const arrowColor = alertSpeed ? '#E53935' : shownSpeed < 1 ? '#49AE31' : (darkMode ? '#AEB4B9' : '#5C6267');
+  const trackColor = darkMode ? '#41464D' : '#C5C8CB';
+  const activeBarColor = alertSpeed ? '#E53935' : darkMode ? '#FAFAF8' : '#171A18';
+  const fuelBarColor = darkMode ? '#FAFAF8' : '#171A18';
 
   async function startTrip() {
     const permission = await Location.requestForegroundPermissionsAsync();
@@ -325,8 +336,11 @@ export default function App() {
       <ScrollView contentContainerStyle={[styles.content, landscape && styles.contentLandscape]} showsVerticalScrollIndicator={false}>
         <View style={[styles.dashboard, { backgroundColor: darkMode ? '#050505' : '#F5F5F3' }]}>
           <View style={styles.instrumentTop}>
-            <View style={styles.arrowSlot} accessibilityLabel="Intermitentes visuales">
-              {shownSpeed < 1 && <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.25 }]}>◀</Text>}
+            <View style={styles.arrowSlot} accessibilityLabel="Indicador de velocidad">
+              <Text style={[styles.turnIndicator, { color: arrowColor, opacity: shownSpeed < 1 && !blinkOn ? 0.25 : 1 }]}>◀</Text>
+              <View style={styles.indicatorLights}>
+                {Array.from({ length: 5 }, (_, index) => <View key={index} style={[styles.indicatorLight, { backgroundColor: index < warningLights ? (alertSpeed ? '#E53935' : '#F0B323') : darkMode ? '#25292C' : '#D5D7D8' }]} />)}
+              </View>
             </View>
             <View style={styles.distanceReadout}>
               <Text style={[styles.distanceLabel, { color: palette.cardText }]}>DISTANCIA</Text>
@@ -335,22 +349,30 @@ export default function App() {
                 {oilDaysRemaining === null ? 'REGISTRA EL ÚLTIMO CAMBIO' : oilDaysRemaining === 0 ? 'ACEITE · REVISAR' : `ACEITE · ${oilDaysRemaining} DÍAS`}
               </Text>}
             </View>
-            <View style={[styles.arrowSlot, styles.arrowSlotRight]} accessibilityLabel="Intermitentes visuales">
-              {shownSpeed < 1 && <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.25 }]}>▶</Text>}
+            <View style={[styles.arrowSlot, styles.arrowSlotRight]} accessibilityLabel="Indicador de velocidad">
+              <Text style={[styles.turnIndicator, { color: arrowColor, opacity: shownSpeed < 1 && !blinkOn ? 0.25 : 1 }]}>▶</Text>
+              <View style={styles.indicatorLights}>
+                {Array.from({ length: 5 }, (_, index) => <View key={index} style={[styles.indicatorLight, { backgroundColor: index < warningLights ? (alertSpeed ? '#E53935' : '#F0B323') : darkMode ? '#25292C' : '#D5D7D8' }]} />)}
+              </View>
             </View>
           </View>
 
           <View style={styles.speedScaleRow}>
             {speedBands.map((mark) => <Text key={mark} style={[styles.speedMark, { color: palette.cardText }]}>{mark}</Text>)}
           </View>
-          <View style={styles.speedSegments} accessibilityLabel={`Velocidad ${Math.round(shownSpeed)} ${unit}`}>
-            {speedBands.map((mark, index) => {
-              const lower = index === 0 ? 0 : speedBands[index - 1];
-              const fill = Math.max(0, Math.min(1, (shownSpeed - lower) / (mark - lower)));
-              return <View key={mark} style={[styles.segment, { backgroundColor: darkMode ? '#41464D' : '#C5C8CB' }]}>
-                <View style={[styles.segmentFill, { width: `${fill * 100}%`, backgroundColor: darkMode ? '#858B92' : '#747B83' }]} />
-              </View>;
-            })}
+          <View style={styles.speedTrackArea} accessibilityLabel={`Velocidad ${Math.round(shownSpeed)} ${unit}`}>
+            <View style={[styles.speedTail, { backgroundColor: trackColor }]}>
+              <View style={[styles.speedTailFill, { height: `${Math.max(0, Math.min(1, shownSpeed / speedBands[0])) * 100}%`, backgroundColor: activeBarColor }]} />
+            </View>
+            <View style={styles.speedSegments}>
+              {speedBands.map((mark, index) => {
+                const lower = index === 0 ? 0 : speedBands[index - 1];
+                const fill = Math.max(0, Math.min(1, (shownSpeed - lower) / (mark - lower)));
+                return <View key={mark} style={[styles.segment, { backgroundColor: trackColor }]}>
+                  <View style={[styles.segmentFill, { width: `${fill * 100}%`, backgroundColor: activeBarColor }]} />
+                </View>;
+              })}
+            </View>
           </View>
 
           <View style={styles.readoutsRow}>
@@ -358,12 +380,19 @@ export default function App() {
               <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.speedNumber, { color: palette.cardText, fontSize: landscape ? 76 : 64 }]}>{Math.round(shownSpeed)} <Text style={styles.speedUnit}>KM/H</Text></Text>
               <Text style={[styles.gpsText, { color: palette.cardMuted }]}>{gpsReady ? 'GPS ACTIVO' : tracking ? 'BUSCANDO GPS' : 'GPS LISTO'}</Text>
             </View>
+            <View style={styles.fuelMini} accessibilityLabel={fuelConfigured ? `Gasolina estimada: ${fuelGallons.toFixed(1)} galones, autonomía aproximada ${estimatedRangeKm} kilómetros` : 'Configura la gasolina en ajustes'}>
+              <Text style={[styles.fuelMiniLabel, { color: palette.cardText }]}>GASOLINA</Text>
+              <View style={styles.fuelMiniBars}>
+                {Array.from({ length: 5 }, (_, index) => <View key={index} style={[styles.fuelMiniBar, { backgroundColor: index < fuelBarsLit ? fuelBarColor : trackColor }]} />)}
+              </View>
+              <Text style={[styles.fuelMiniValue, { color: palette.cardMuted }]}>{fuelConfigured ? `${estimatedRangeKm} KM · ${fuelGallons.toFixed(1)} GAL` : 'AJUSTA EN ⚙'}</Text>
+            </View>
           </View>
 
           <View style={styles.controlsRow}>
             <View style={styles.leftControls}>
               <Pressable accessibilityRole="button" accessibilityLabel="Abrir configuraciones de gasolina" onPress={openSettings} style={styles.settingsButton}>
-                <Text style={[styles.settingsIcon, { color: palette.cardText }]}>⚙</Text>
+                <Text style={[styles.settingsIcon, { color: palette.cardText }]}>⚙︎</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={tracking ? stopTrip : startTrip} style={styles.tripButton}>
                 <Text style={[styles.tripButtonText, { color: palette.cardText }]}>{tracking ? 'DETENER' : 'INICIAR'}</Text>
@@ -486,22 +515,32 @@ const styles = StyleSheet.create({
   contentLandscape: { paddingTop: 4, paddingBottom: 4, paddingLeft: 4, paddingRight: 28 },
   dashboard: { flex: 1, minHeight: 320, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 14, justifyContent: 'space-between' },
   instrumentTop: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  arrowSlot: { width: 64, alignItems: 'flex-start', justifyContent: 'center' },
+  arrowSlot: { width: 74, minHeight: 58, alignItems: 'flex-start', justifyContent: 'center', position: 'relative' },
   arrowSlotRight: { alignItems: 'flex-end' },
   distanceReadout: { alignItems: 'center', justifyContent: 'center', flex: 1 },
   distanceLabel: { fontSize: 13, letterSpacing: 1.8, fontWeight: '700' },
   distanceValue: { fontSize: 22, fontWeight: '700', letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
   oilDashboardNote: { marginTop: 3, fontSize: 9, letterSpacing: 1, fontWeight: '700' },
-  turnIndicator: { color: '#49AE31', fontSize: 43, lineHeight: 48, fontWeight: '800' },
-  speedScaleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 5, marginBottom: 3 },
-  speedMark: { flex: 1, textAlign: 'center', fontSize: 24, lineHeight: 30, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
+  turnIndicator: { fontSize: 42, lineHeight: 46, fontWeight: '800' },
+  indicatorLights: { position: 'absolute', left: 4, bottom: 1, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  indicatorLight: { width: 6, height: 6, borderRadius: 3 },
+  speedScaleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 5, marginBottom: 3, paddingLeft: 2 },
+  speedMark: { flex: 1, textAlign: 'right', paddingRight: 3, fontSize: 15, lineHeight: 19, fontWeight: '700', fontFamily: 'monospace', fontVariant: ['tabular-nums'] },
+  speedTrackArea: { width: '100%', height: 54, position: 'relative' },
   speedSegments: { flexDirection: 'row', gap: 5, height: 54, width: '100%' },
-  segment: { flex: 1, overflow: 'hidden', justifyContent: 'flex-start' },
+  segment: { flex: 1, overflow: 'hidden', justifyContent: 'flex-start', zIndex: 1 },
   segmentFill: { height: '100%' },
+  speedTail: { position: 'absolute', width: 20, height: 83, left: -16, top: -11, transform: [{ rotate: '-24deg' }], overflow: 'hidden', zIndex: 0 },
+  speedTailFill: { position: 'absolute', width: '100%', bottom: 0 },
   readoutsRow: { minHeight: 115, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   speedReadout: { alignItems: 'flex-start', flexShrink: 1 },
   speedNumber: { fontWeight: '800', fontStyle: 'italic', letterSpacing: -1.8, fontVariant: ['tabular-nums'] },
   speedUnit: { fontSize: 21, fontWeight: '800', letterSpacing: 0 },
+  fuelMini: { width: 130, alignItems: 'flex-end', gap: 7 },
+  fuelMiniLabel: { fontSize: 11, letterSpacing: 1.4, fontWeight: '800' },
+  fuelMiniBars: { width: '100%', flexDirection: 'row', gap: 3, height: 8 },
+  fuelMiniBar: { flex: 1 },
+  fuelMiniValue: { fontSize: 9, letterSpacing: 0.8, fontWeight: '700', fontVariant: ['tabular-nums'] },
   clock: { fontSize: 46, lineHeight: 58, fontWeight: '700', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
   gpsText: { fontSize: 10, letterSpacing: 1.4, fontWeight: '700' },
   controlsRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
