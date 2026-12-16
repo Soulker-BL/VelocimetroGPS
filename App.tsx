@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as NavigationBar from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Modal,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -165,6 +167,12 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      void NavigationBar.setVisibilityAsync('hidden').catch(() => undefined);
+    }
+  }, []);
+
   const shownSpeed = unit === 'km/h' ? speed : speed / 1.60934;
   const shownDistance = unit === 'km/h' ? distance / 1000 : distance / 1609.34;
   const shownRange =
@@ -280,17 +288,17 @@ export default function App() {
     setSettingsVisible(false);
   }
 
-  const dialSize = landscape
-    ? Math.min(height * 0.67, width * 0.42)
-    : Math.min(width - 42, 350);
-  const centerX = dialSize / 2;
-  const centerY = dialSize * 0.48;
-  const radius = dialSize * 0.43;
-  const tickCount = 31;
+  const speedFill = Math.max(0, Math.min(1, shownSpeed / 180));
+  const [blinkOn, setBlinkOn] = useState(true);
+
+  useEffect(() => {
+    const timer = setInterval(() => setBlinkOn((visible) => !visible), 500);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
-      <StatusBar style={darkMode ? 'light' : 'dark'} />
+      <StatusBar hidden />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -298,185 +306,51 @@ export default function App() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.header, landscape && styles.headerLandscape]}>
-          <View>
-            <Text style={[styles.eyebrow, { color: palette.muted }]}>EN RUTA</Text>
-            <Text style={[styles.title, { color: palette.text }]}>Velocímetro</Text>
+        <View style={[styles.dashboard, { backgroundColor: palette.card }]}>
+          <View style={styles.dashboardTop}>
+            <View style={styles.dashboardMeta}>
+              <Text style={[styles.clock, { color: palette.cardText }]}>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+              <Text style={[styles.gpsText, { color: palette.cardMuted }]}>{gpsReady ? 'GPS ACTIVO' : tracking ? 'BUSCANDO GPS' : 'GPS LISTO'}</Text>
+            </View>
+            <View style={styles.speedTop}>
+              <Text style={[styles.speedTopLabel, { color: palette.cardMuted }]}>VELOCIDAD</Text>
+              <View style={styles.speedTopValueRow}>
+                <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.speedTopNumber, { color: palette.cardText }]}>{Math.round(shownSpeed)}</Text>
+                <Text style={[styles.speedTopUnit, { color: palette.cardMuted }]}>{unit}</Text>
+              </View>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Abrir configuraciones" onPress={openSettings} style={styles.dashboardSettings}>
+              <Text style={[styles.settingsIcon, { color: palette.cardText }]}>⚙</Text>
+            </Pressable>
           </View>
-          <View style={styles.headerActions}>
-            <Text style={[styles.clock, { color: palette.text }]}>
-              {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Cambiar unidad. Actual: ${unit}`}
-              onPress={() => setUnit(unit === 'km/h' ? 'mph' : 'km/h')}
-              style={[styles.unitToggle, { backgroundColor: darkMode ? '#242724' : '#E6E8E4' }]}
-            >
-              <Text style={[styles.unitText, { color: palette.text }]}>{unit}</Text>
-              <Text style={[styles.chevron, { color: palette.muted }]}>⌄</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Abrir ajustes de gasolina"
-              onPress={openSettings}
-              style={[styles.settingsButton, { backgroundColor: darkMode ? '#242724' : '#E6E8E4' }]}
-            >
-              <Text style={[styles.settingsIcon, { color: palette.text }]}>⚙</Text>
-            </Pressable>
+
+          <View style={styles.speedTrackWrap}>
+            <View style={[styles.speedTrack, { backgroundColor: darkMode ? '#464A46' : '#D0D3CF' }]}>
+              <View style={[styles.speedFill, { width: `${speedFill * 100}%`, backgroundColor: darkMode ? '#F2F4F0' : '#171A18' }]} />
+              {Array.from({ length: 17 }, (_, index) => <View key={index} style={[styles.trackMark, { left: `${(index / 16) * 100}%`, backgroundColor: darkMode ? '#202320' : '#F2F3F0' }]} />)}
+            </View>
+            <View style={styles.trackScale}><Text style={[styles.scaleText, { color: palette.cardMuted }]}>0</Text><Text style={[styles.scaleText, { color: palette.cardMuted }]}>60</Text><Text style={[styles.scaleText, { color: palette.cardMuted }]}>120</Text><Text style={[styles.scaleText, { color: palette.cardMuted }]}>180</Text></View>
+          </View>
+
+          <View style={styles.dashboardBottom}>
+            <View style={styles.indicators}>
+              {shownSpeed < 1 && <>
+                <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.22 }]}>◀</Text>
+                <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.22 }]}>▶</Text>
+              </>}
+            </View>
+            <View style={styles.distanceReadout}>
+              <Text style={[styles.distanceLabel, { color: palette.cardMuted }]}>DISTANCIA</Text>
+              <Text style={[styles.distanceValue, { color: palette.cardText }]}>{shownDistance.toFixed(2)} <Text style={styles.distanceUnit}>{distanceUnit}</Text></Text>
+            </View>
+            <Pressable accessibilityRole="button" onPress={resetTrip} style={styles.resetCompact}><Text style={[styles.resetIcon, { color: palette.cardMuted }]}>↺</Text></Pressable>
           </View>
         </View>
 
-        <View style={[styles.mainLayout, landscape && styles.mainLayoutLandscape]}>
-          <View
-            style={[
-              styles.speedCard,
-              landscape && styles.speedCardLandscape,
-              { backgroundColor: palette.card },
-            ]}
-          >
-            <View style={styles.cardTopRow}>
-              <View style={styles.gpsLabel}>
-                <View
-                  style={[
-                    styles.gpsDot,
-                    { backgroundColor: gpsReady ? (darkMode ? '#171A18' : '#F2F3EF') : palette.cardMuted },
-                  ]}
-                />
-                <Text style={[styles.gpsText, { color: palette.cardMuted }]}>
-                  {gpsReady ? 'GPS ACTIVO' : tracking ? 'BUSCANDO GPS' : 'GPS LISTO'}
-                </Text>
-              </View>
-              <Text style={[styles.cardCaption, { color: palette.cardMuted }]}>VELOCIDAD ACTUAL</Text>
-            </View>
-
-            <View style={[styles.dial, { width: dialSize, height: dialSize * 0.86 }]}>
-              {Array.from({ length: tickCount }, (_, index) => {
-                const angle = (135 + (270 * index) / (tickCount - 1)) * (Math.PI / 180);
-                const major = index % 5 === 0;
-                const x = centerX + Math.cos(angle) * radius;
-                const y = centerY + Math.sin(angle) * radius;
-                const active = index <= Math.round((shownSpeed / 180) * (tickCount - 1));
-                return (
-                  <View
-                    key={index}
-                    style={[
-                      styles.tick,
-                      {
-                        left: x - (major ? 1.5 : 1),
-                        top: y - (major ? 8 : 5),
-                        height: major ? 16 : 10,
-                        backgroundColor: active ? palette.meterOn : palette.meterOff,
-                      },
-                    ]}
-                  />
-                );
-              })}
-              <View style={[styles.speedReadout, { top: dialSize * 0.24 }]}>
-                <Text
-                  adjustsFontSizeToFit
-                  numberOfLines={1}
-                  style={[styles.speedNumber, { color: palette.cardText, fontSize: landscape ? 76 : compact ? 78 : 92 }]}
-                >
-                  {Math.round(shownSpeed)}
-                </Text>
-                <Text style={[styles.speedUnit, { color: palette.cardMuted }]}>{unit}</Text>
-              </View>
-              <View style={[styles.dialFootnote, { top: dialSize * 0.60 }]}>
-                <Text style={[styles.dialHint, { color: palette.cardMuted }]}>
-                  {tracking && !gpsReady ? 'ESPERANDO SEÑAL' : 'MÁX. 180'}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={[styles.infoColumn, landscape && styles.infoColumnLandscape]}>
-            <View style={[styles.infoCard, { backgroundColor: palette.surface }]}>
-              <View style={styles.infoCopy}>
-                <Text style={[styles.infoLabel, { color: palette.surfaceMuted }]}>DISTANCIA RECORRIDA</Text>
-                <View style={styles.valueRow}>
-                  <Text style={[styles.distanceValue, { color: palette.text }]}>{shownDistance.toFixed(2)}</Text>
-                  <Text style={[styles.valueUnit, { color: palette.muted }]}>{distanceUnit}</Text>
-                </View>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Reiniciar distancia del recorrido"
-                onPress={resetTrip}
-                style={[styles.resetButton, { backgroundColor: palette.background }]}
-              >
-                <Text style={[styles.resetIcon, { color: palette.text }]}>↺</Text>
-              </Pressable>
-            </View>
-
-            <View style={[styles.fuelCard, { backgroundColor: palette.surface }]}>
-              <View style={styles.fuelTopRow}>
-                <View>
-                  <Text style={[styles.infoLabel, { color: palette.surfaceMuted }]}>GASOLINA ESTIMADA</Text>
-                  <View style={styles.valueRow}>
-                    <Text style={[styles.fuelValue, { color: palette.text }]}>
-                      {fuelConfigured ? fuelGallons.toFixed(2) : '—'}
-                    </Text>
-                    <Text style={[styles.valueUnit, { color: palette.muted }]}>gal</Text>
-                  </View>
-                </View>
-                <View style={styles.rangeCopy}>
-                  <Text style={[styles.rangeValue, { color: palette.text }]}>
-                    {fuelConfigured ? Math.floor(shownRange) : '—'}
-                  </Text>
-                  <Text style={[styles.infoLabel, { color: palette.surfaceMuted }]}>
-                    {fuelConfigured ? `${distanceUnit} aprox.` : 'AJUSTA EN ⚙'}
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.fuelBars} accessibilityLabel="Nivel estimado de gasolina">
-                {Array.from({ length: 6 }, (_, index) => (
-                  <View
-                    key={index}
-                    style={[
-                      styles.fuelBar,
-                      { backgroundColor: index < fuelBars ? palette.text : palette.border },
-                    ]}
-                  />
-                ))}
-              </View>
-              <Text style={[styles.fuelNote, { color: palette.surfaceMuted }]}>
-                Estimación según {kmPerGallon} km por galón
-              </Text>
-            </View>
-
-            <View style={[styles.temperatureCard, { backgroundColor: palette.surface }]}>
-              <View>
-                <Text style={[styles.infoLabel, { color: palette.surfaceMuted }]}>TEMPERATURA DEL CELULAR</Text>
-                <View style={styles.valueRow}>
-                  <Text style={[styles.temperatureValue, { color: palette.text }]}>—</Text>
-                  <Text style={[styles.valueUnit, { color: palette.muted }]}>°C</Text>
-                </View>
-              </View>
-              <Text style={[styles.temperatureNote, { color: palette.surfaceMuted }]}>No disponible en Expo Go</Text>
-            </View>
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={tracking ? stopTrip : startTrip}
-              style={({ pressed }) => [
-                styles.actionButton,
-                { backgroundColor: palette.action },
-                pressed && styles.actionPressed,
-              ]}
-            >
-              <View style={[styles.actionDot, { backgroundColor: tracking ? '#E57870' : (darkMode ? '#171A18' : '#F2F3EF') }]} />
-              <Text style={[styles.actionText, { color: palette.actionText }]}>
-                {tracking ? 'Terminar recorrido' : 'Iniciar recorrido'}
-              </Text>
-              <Text style={[styles.actionArrow, { color: palette.actionText }]}>{tracking ? '■' : '→'}</Text>
-            </Pressable>
-          </View>
+        <View style={styles.controlsRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Abrir configuraciones de gasolina" onPress={openSettings} style={[styles.smallControl, { borderColor: palette.border }]}><Text style={[styles.smallControlText, { color: palette.text }]}>⚙ Configuración</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={tracking ? stopTrip : startTrip} style={[styles.tripButton, { backgroundColor: palette.action }]}><Text style={[styles.tripButtonText, { color: palette.actionText }]}>{tracking ? 'Terminar recorrido' : 'Iniciar recorrido'}</Text></Pressable>
         </View>
-
-        <Text style={[styles.footerNote, { color: palette.muted }]}>
-          GPS sin internet · La gasolina es aproximada
-        </Text>
       </ScrollView>
 
       <Modal
@@ -554,8 +428,35 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { flexGrow: 1, paddingHorizontal: 21, paddingTop: 12, paddingBottom: 20 },
-  contentLandscape: { paddingHorizontal: 16, paddingTop: 5, paddingBottom: 8 },
+  content: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28 },
+  contentLandscape: { paddingLeft: 15, paddingRight: 48, paddingTop: 5, paddingBottom: 9 },
+  dashboard: { flexGrow: 1, minHeight: 250, borderRadius: 5, paddingHorizontal: 24, paddingTop: 20, paddingBottom: 18, justifyContent: 'space-between' },
+  dashboardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', minHeight: 94 },
+  dashboardMeta: { gap: 8, paddingTop: 4 },
+  speedTop: { alignItems: 'flex-end', flex: 1, marginRight: 18 },
+  speedTopLabel: { fontSize: 11, letterSpacing: 1.8, fontWeight: '600' },
+  speedTopValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  speedTopNumber: { fontSize: 66, lineHeight: 72, fontWeight: '300', letterSpacing: -3, fontVariant: ['tabular-nums'] },
+  speedTopUnit: { fontSize: 13, fontWeight: '600' },
+  dashboardSettings: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  speedTrackWrap: { width: '100%', justifyContent: 'center', marginVertical: 10 },
+  speedTrack: { width: '100%', height: 34, borderRadius: 2, overflow: 'hidden', justifyContent: 'center' },
+  speedFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  trackMark: { position: 'absolute', top: 0, width: 2, height: '100%', opacity: 0.9 },
+  trackScale: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8 },
+  scaleText: { fontSize: 10, fontVariant: ['tabular-nums'] },
+  dashboardBottom: { minHeight: 70, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  indicators: { flexDirection: 'row', alignItems: 'center', gap: 13, minWidth: 70, paddingBottom: 8 },
+  turnIndicator: { color: '#F0B323', fontSize: 21, fontWeight: '800' },
+  distanceReadout: { alignItems: 'flex-end', marginLeft: 'auto' },
+  distanceLabel: { fontSize: 9, letterSpacing: 1.4, fontWeight: '700' },
+  distanceUnit: { fontSize: 15, fontWeight: '500', letterSpacing: 0 },
+  resetCompact: { width: 38, height: 38, marginLeft: 12, alignItems: 'center', justifyContent: 'center' },
+  controlsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, gap: 12 },
+  smallControl: { height: 40, minWidth: 46, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderRadius: 3 },
+  smallControlText: { fontSize: 12, fontWeight: '500' },
+  tripButton: { minWidth: 150, height: 40, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 3 },
+  tripButtonText: { fontSize: 13, fontWeight: '600' },
   header: { minHeight: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   headerLandscape: { minHeight: 47, marginBottom: 7 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
@@ -627,3 +528,4 @@ const styles = StyleSheet.create({
   saveButton: { height: 54, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   saveText: { fontSize: 14, fontWeight: '700' },
 });
+
