@@ -49,7 +49,6 @@ export default function App() {
   const { width, height } = useWindowDimensions();
   const darkMode = useColorScheme() === 'dark';
   const landscape = width > height;
-  const compact = width < 380;
   const palette = useMemo(
     () =>
       darkMode
@@ -95,7 +94,7 @@ export default function App() {
   const [distance, setDistance] = useState(0);
   const [gpsReady, setGpsReady] = useState(false);
   const [clock, setClock] = useState(() => new Date());
-  const [unit, setUnit] = useState<'km/h' | 'mph'>('km/h');
+  const unit = 'km/h' as const;
   const [fuelGallons, setFuelGallons] = useState(0);
   const [fuelGaugeMax, setFuelGaugeMax] = useState(0);
   const [kmPerGallon, setKmPerGallon] = useState(DEFAULT_KM_PER_GALLON);
@@ -173,17 +172,9 @@ export default function App() {
     }
   }, []);
 
-  const shownSpeed = unit === 'km/h' ? speed : speed / 1.60934;
-  const shownDistance = unit === 'km/h' ? distance / 1000 : distance / 1609.34;
-  const shownRange =
-    unit === 'km/h'
-      ? fuelGallons * kmPerGallon
-      : (fuelGallons * kmPerGallon) / 1.60934;
-  const distanceUnit = unit === 'km/h' ? 'km' : 'mi';
-  const fuelBars =
-    fuelConfigured && fuelGaugeMax > 0
-      ? Math.max(0, Math.min(6, Math.ceil((fuelGallons / fuelGaugeMax) * 6)))
-      : 0;
+  const shownSpeed = speed;
+  const shownDistance = distance / 1000;
+  const distanceUnit = 'km';
 
   async function startTrip() {
     const permission = await Location.requestForegroundPermissionsAsync();
@@ -203,6 +194,9 @@ export default function App() {
 
     setTracking(true);
     setGpsReady(false);
+    distanceRef.current = 0;
+    setDistance(0);
+    setSpeed(0);
     try {
       subscription.current = await Location.watchPositionAsync(
         {
@@ -254,13 +248,6 @@ export default function App() {
     setSpeed(0);
   }
 
-  function resetTrip() {
-    if (tracking) stopTrip();
-    distanceRef.current = 0;
-    setDistance(0);
-    setSpeed(0);
-  }
-
   function openSettings() {
     setFuelDraft(fuelConfigured ? fuelGallons.toFixed(2) : '0');
     setEfficiencyDraft(String(kmPerGallon));
@@ -288,7 +275,7 @@ export default function App() {
     setSettingsVisible(false);
   }
 
-  const speedFill = Math.max(0, Math.min(1, shownSpeed / 180));
+  const speedBands = [10, 20, 30, 50, 70, 150];
   const [blinkOn, setBlinkOn] = useState(true);
 
   useEffect(() => {
@@ -299,57 +286,52 @@ export default function App() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]}>
       <StatusBar hidden />
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          landscape && styles.contentLandscape,
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={[styles.dashboard, { backgroundColor: palette.card }]}>
-          <View style={styles.dashboardTop}>
-            <View style={styles.dashboardMeta}>
-              <Text style={[styles.clock, { color: palette.cardText }]}>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-              <Text style={[styles.gpsText, { color: palette.cardMuted }]}>{gpsReady ? 'GPS ACTIVO' : tracking ? 'BUSCANDO GPS' : 'GPS LISTO'}</Text>
-            </View>
-            <View style={styles.speedTop}>
-              <Text style={[styles.speedTopLabel, { color: palette.cardMuted }]}>VELOCIDAD</Text>
-              <View style={styles.speedTopValueRow}>
-                <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.speedTopNumber, { color: palette.cardText }]}>{Math.round(shownSpeed)}</Text>
-                <Text style={[styles.speedTopUnit, { color: palette.cardMuted }]}>{unit}</Text>
-              </View>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Abrir configuraciones" onPress={openSettings} style={styles.dashboardSettings}>
-              <Text style={[styles.settingsIcon, { color: palette.cardText }]}>⚙</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.speedTrackWrap}>
-            <View style={[styles.speedTrack, { backgroundColor: darkMode ? '#464A46' : '#D0D3CF' }]}>
-              <View style={[styles.speedFill, { width: `${speedFill * 100}%`, backgroundColor: darkMode ? '#F2F4F0' : '#171A18' }]} />
-              {Array.from({ length: 17 }, (_, index) => <View key={index} style={[styles.trackMark, { left: `${(index / 16) * 100}%`, backgroundColor: darkMode ? '#202320' : '#F2F3F0' }]} />)}
-            </View>
-            <View style={styles.trackScale}><Text style={[styles.scaleText, { color: palette.cardMuted }]}>0</Text><Text style={[styles.scaleText, { color: palette.cardMuted }]}>60</Text><Text style={[styles.scaleText, { color: palette.cardMuted }]}>120</Text><Text style={[styles.scaleText, { color: palette.cardMuted }]}>180</Text></View>
-          </View>
-
-          <View style={styles.dashboardBottom}>
-            <View style={styles.indicators}>
-              {shownSpeed < 1 && <>
-                <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.22 }]}>◀</Text>
-                <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.22 }]}>▶</Text>
-              </>}
+      <ScrollView contentContainerStyle={[styles.content, landscape && styles.contentLandscape]} showsVerticalScrollIndicator={false}>
+        <View style={[styles.dashboard, { backgroundColor: darkMode ? '#050505' : '#F5F5F3' }]}>
+          <View style={styles.instrumentTop}>
+            <View style={styles.arrowSlot} accessibilityLabel="Intermitentes visuales">
+              {shownSpeed < 1 && <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.25 }]}>◀</Text>}
             </View>
             <View style={styles.distanceReadout}>
-              <Text style={[styles.distanceLabel, { color: palette.cardMuted }]}>DISTANCIA</Text>
-              <Text style={[styles.distanceValue, { color: palette.cardText }]}>{shownDistance.toFixed(2)} <Text style={styles.distanceUnit}>{distanceUnit}</Text></Text>
+              <Text style={[styles.distanceLabel, { color: palette.cardText }]}>DISTANCIA</Text>
+              <Text style={[styles.distanceValue, { color: palette.cardText }]}>{shownDistance.toFixed(2)} {distanceUnit.toUpperCase()}</Text>
             </View>
-            <Pressable accessibilityRole="button" onPress={resetTrip} style={styles.resetCompact}><Text style={[styles.resetIcon, { color: palette.cardMuted }]}>↺</Text></Pressable>
+            <View style={[styles.arrowSlot, styles.arrowSlotRight]} accessibilityLabel="Intermitentes visuales">
+              {shownSpeed < 1 && <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.25 }]}>▶</Text>}
+            </View>
           </View>
-        </View>
 
-        <View style={styles.controlsRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Abrir configuraciones de gasolina" onPress={openSettings} style={[styles.smallControl, { borderColor: palette.border }]}><Text style={[styles.smallControlText, { color: palette.text }]}>⚙ Configuración</Text></Pressable>
-          <Pressable accessibilityRole="button" onPress={tracking ? stopTrip : startTrip} style={[styles.tripButton, { backgroundColor: palette.action }]}><Text style={[styles.tripButtonText, { color: palette.actionText }]}>{tracking ? 'Terminar recorrido' : 'Iniciar recorrido'}</Text></Pressable>
+          <View style={styles.speedScaleRow}>
+            {speedBands.map((mark) => <Text key={mark} style={[styles.speedMark, { color: palette.cardText }]}>{mark}</Text>)}
+          </View>
+          <View style={styles.speedSegments} accessibilityLabel={`Velocidad ${Math.round(shownSpeed)} ${unit}`}>
+            {speedBands.map((mark, index) => {
+              const lower = index === 0 ? 0 : speedBands[index - 1];
+              const fill = Math.max(0, Math.min(1, (shownSpeed - lower) / (mark - lower)));
+              return <View key={mark} style={[styles.segment, { backgroundColor: darkMode ? '#41464D' : '#C5C8CB' }]}>
+                <View style={[styles.segmentFill, { width: `${fill * 100}%`, backgroundColor: darkMode ? '#858B92' : '#747B83' }]} />
+              </View>;
+            })}
+          </View>
+
+          <View style={styles.readoutsRow}>
+            <View style={styles.speedReadout}>
+              <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.speedNumber, { color: palette.cardText, fontSize: landscape ? 76 : 64 }]}>{Math.round(shownSpeed)} <Text style={styles.speedUnit}>KM/H</Text></Text>
+              <Text style={[styles.gpsText, { color: palette.cardMuted }]}>{gpsReady ? 'GPS ACTIVO' : tracking ? 'BUSCANDO GPS' : 'GPS LISTO'}</Text>
+            </View>
+          </View>
+
+          <View style={styles.controlsRow}>
+            <View style={styles.leftControls}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Abrir configuraciones de gasolina" onPress={openSettings} style={styles.settingsButton}>
+                <Text style={[styles.settingsIcon, { color: palette.cardText }]}>⚙</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={tracking ? stopTrip : startTrip} style={styles.tripButton}>
+                <Text style={[styles.tripButtonText, { color: palette.cardText }]}>{tracking ? 'DETENER' : 'INICIAR'}</Text>
+              </Pressable>
+            </View>
+            <Text style={[styles.clock, { color: palette.cardText }]}>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+          </View>
         </View>
       </ScrollView>
 
@@ -428,89 +410,34 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28 },
-  contentLandscape: { paddingLeft: 15, paddingRight: 48, paddingTop: 5, paddingBottom: 9 },
-  dashboard: { flexGrow: 1, minHeight: 250, borderRadius: 5, paddingHorizontal: 24, paddingTop: 20, paddingBottom: 18, justifyContent: 'space-between' },
-  dashboardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', minHeight: 94 },
-  dashboardMeta: { gap: 8, paddingTop: 4 },
-  speedTop: { alignItems: 'flex-end', flex: 1, marginRight: 18 },
-  speedTopLabel: { fontSize: 11, letterSpacing: 1.8, fontWeight: '600' },
-  speedTopValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  speedTopNumber: { fontSize: 66, lineHeight: 72, fontWeight: '300', letterSpacing: -3, fontVariant: ['tabular-nums'] },
-  speedTopUnit: { fontSize: 13, fontWeight: '600' },
-  dashboardSettings: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  speedTrackWrap: { width: '100%', justifyContent: 'center', marginVertical: 10 },
-  speedTrack: { width: '100%', height: 34, borderRadius: 2, overflow: 'hidden', justifyContent: 'center' },
-  speedFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  trackMark: { position: 'absolute', top: 0, width: 2, height: '100%', opacity: 0.9 },
-  trackScale: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8 },
-  scaleText: { fontSize: 10, fontVariant: ['tabular-nums'] },
-  dashboardBottom: { minHeight: 70, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  indicators: { flexDirection: 'row', alignItems: 'center', gap: 13, minWidth: 70, paddingBottom: 8 },
-  turnIndicator: { color: '#F0B323', fontSize: 21, fontWeight: '800' },
-  distanceReadout: { alignItems: 'flex-end', marginLeft: 'auto' },
-  distanceLabel: { fontSize: 9, letterSpacing: 1.4, fontWeight: '700' },
-  distanceUnit: { fontSize: 15, fontWeight: '500', letterSpacing: 0 },
-  resetCompact: { width: 38, height: 38, marginLeft: 12, alignItems: 'center', justifyContent: 'center' },
-  controlsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, gap: 12 },
-  smallControl: { height: 40, minWidth: 46, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderRadius: 3 },
-  smallControlText: { fontSize: 12, fontWeight: '500' },
-  tripButton: { minWidth: 150, height: 40, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderRadius: 3 },
-  tripButtonText: { fontSize: 13, fontWeight: '600' },
-  header: { minHeight: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  headerLandscape: { minHeight: 47, marginBottom: 7 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  clock: { minWidth: 48, textAlign: 'center', fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  content: { flexGrow: 1, padding: 8 },
+  contentLandscape: { paddingTop: 4, paddingBottom: 4, paddingLeft: 4, paddingRight: 28 },
+  dashboard: { flex: 1, minHeight: 320, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 14, justifyContent: 'space-between' },
+  instrumentTop: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  arrowSlot: { width: 64, alignItems: 'flex-start', justifyContent: 'center' },
+  arrowSlotRight: { alignItems: 'flex-end' },
+  distanceReadout: { alignItems: 'center', justifyContent: 'center', flex: 1 },
+  distanceLabel: { fontSize: 13, letterSpacing: 1.8, fontWeight: '700' },
+  distanceValue: { fontSize: 22, fontWeight: '700', letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
+  turnIndicator: { color: '#49AE31', fontSize: 43, lineHeight: 48, fontWeight: '800' },
+  speedScaleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 5, marginBottom: 3 },
+  speedMark: { flex: 1, textAlign: 'center', fontSize: 24, lineHeight: 30, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
+  speedSegments: { flexDirection: 'row', gap: 5, height: 54, width: '100%' },
+  segment: { flex: 1, overflow: 'hidden', justifyContent: 'flex-start' },
+  segmentFill: { height: '100%' },
+  readoutsRow: { minHeight: 115, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
+  speedReadout: { alignItems: 'flex-start', flexShrink: 1 },
+  speedNumber: { fontWeight: '800', fontStyle: 'italic', letterSpacing: -1.8, fontVariant: ['tabular-nums'] },
+  speedUnit: { fontSize: 21, fontWeight: '800', letterSpacing: 0 },
+  clock: { fontSize: 46, lineHeight: 58, fontWeight: '700', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
+  gpsText: { fontSize: 10, letterSpacing: 1.4, fontWeight: '700' },
+  controlsRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  leftControls: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  settingsButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  settingsIcon: { fontSize: 31 },
+  tripButton: { minWidth: 100, minHeight: 48, alignItems: 'flex-start', justifyContent: 'center', paddingHorizontal: 4 },
+  tripButtonText: { fontSize: 23, fontWeight: '800', fontStyle: 'italic', letterSpacing: 0.3 },
   eyebrow: { fontSize: 9, letterSpacing: 1.8, fontWeight: '700', marginBottom: 3 },
-  title: { fontSize: 23, fontWeight: '700', letterSpacing: -0.6 },
-  unitToggle: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 20 },
-  unitText: { fontSize: 12, fontWeight: '700' },
-  chevron: { fontSize: 14, marginTop: -4 },
-  settingsButton: { width: 39, height: 39, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  settingsIcon: { fontSize: 18 },
-  mainLayout: { gap: 14 },
-  mainLayoutLandscape: { flex: 1, minHeight: 0, flexDirection: 'row', alignItems: 'stretch', gap: 12 },
-  speedCard: { borderRadius: 26, paddingTop: 18, paddingBottom: 10, overflow: 'hidden' },
-  speedCardLandscape: { flex: 1.08, paddingTop: 11, paddingBottom: 0, justifyContent: 'center' },
-  cardTopRow: { paddingHorizontal: 19, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  gpsLabel: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  gpsDot: { width: 7, height: 7, borderRadius: 5 },
-  gpsText: { fontSize: 9, letterSpacing: 1.1, fontWeight: '700' },
-  cardCaption: { fontSize: 8, letterSpacing: 1.2, fontWeight: '700' },
-  dial: { alignSelf: 'center', position: 'relative', marginTop: 2 },
-  tick: { width: 2, position: 'absolute', borderRadius: 2 },
-  speedReadout: { position: 'absolute', left: 14, right: 14, alignItems: 'center' },
-  speedNumber: { fontWeight: '300', letterSpacing: -5, lineHeight: 96 },
-  speedUnit: { marginTop: -3, fontSize: 12, fontWeight: '600', letterSpacing: 1 },
-  dialFootnote: { position: 'absolute', width: '100%', alignItems: 'center' },
-  dialHint: { fontSize: 8, letterSpacing: 1.2, fontWeight: '700' },
-  infoColumn: { gap: 10 },
-  infoColumnLandscape: { flex: 0.92, justifyContent: 'center', gap: 8 },
-  infoCard: { minHeight: 80, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  infoCopy: { gap: 2 },
-  infoLabel: { fontSize: 8, letterSpacing: 1.05, fontWeight: '700' },
-  valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
-  distanceValue: { fontSize: 27, fontWeight: '600', letterSpacing: -0.8 },
-  valueUnit: { fontSize: 11, fontWeight: '600' },
-  resetButton: { width: 37, height: 37, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  resetIcon: { fontSize: 22, lineHeight: 26 },
-  fuelCard: { borderRadius: 18, paddingVertical: 12, paddingHorizontal: 15 },
-  fuelTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  fuelValue: { fontSize: 24, fontWeight: '600', letterSpacing: -0.7 },
-  rangeCopy: { alignItems: 'flex-end', gap: 2 },
-  rangeValue: { fontSize: 19, fontWeight: '600', letterSpacing: -0.4 },
-  fuelBars: { flexDirection: 'row', gap: 5, marginTop: 10 },
-  fuelBar: { flex: 1, height: 6, borderRadius: 4 },
-  fuelNote: { fontSize: 9, marginTop: 7 },
-  temperatureCard: { minHeight: 66, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  temperatureValue: { fontSize: 22, fontWeight: '600', letterSpacing: -0.5 },
-  temperatureNote: { maxWidth: 102, fontSize: 9, lineHeight: 13, textAlign: 'right' },
-  actionButton: { height: 54, borderRadius: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  actionPressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
-  actionDot: { width: 8, height: 8, borderRadius: 5 },
-  actionText: { fontSize: 14, fontWeight: '600' },
-  actionArrow: { fontSize: 16, marginLeft: 2 },
-  footerNote: { fontSize: 9, textAlign: 'center', marginTop: 10 },
   modalBackdrop: { flex: 1 },
   modalSafe: { flex: 1 },
   modalContent: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 20, paddingBottom: 24, gap: 12 },
