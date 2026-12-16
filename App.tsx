@@ -25,6 +25,8 @@ const STORAGE_KEYS = {
   fuelGaugeMax: '@velocimetro/fuel-gauge-max',
   kmPerGallon: '@velocimetro/km-per-gallon',
   fuelConfigured: '@velocimetro/fuel-configured',
+  oilIntervalDays: '@velocimetro/oil-interval-days',
+  oilLastChangeAt: '@velocimetro/oil-last-change-at',
 };
 
 const DEFAULT_KM_PER_GALLON = 130;
@@ -99,10 +101,14 @@ export default function App() {
   const [fuelGaugeMax, setFuelGaugeMax] = useState(0);
   const [kmPerGallon, setKmPerGallon] = useState(DEFAULT_KM_PER_GALLON);
   const [fuelConfigured, setFuelConfigured] = useState(false);
+  const [oilIntervalDays, setOilIntervalDays] = useState(0);
+  const [oilLastChangeAt, setOilLastChangeAt] = useState(0);
   const [storageReady, setStorageReady] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [fuelDraft, setFuelDraft] = useState('0');
   const [efficiencyDraft, setEfficiencyDraft] = useState(String(DEFAULT_KM_PER_GALLON));
+  const [oilIntervalDraft, setOilIntervalDraft] = useState('');
+  const [oilDaysSinceDraft, setOilDaysSinceDraft] = useState('');
 
   const subscription = useRef<Location.LocationSubscription | null>(null);
   const lastPoint = useRef<Point | null>(null);
@@ -128,6 +134,8 @@ export default function App() {
           Number(saved[STORAGE_KEYS.fuelGaugeMax] ?? fuel) || fuel,
         );
         const configured = saved[STORAGE_KEYS.fuelConfigured] === 'true';
+        const savedOilInterval = Math.max(0, Number(saved[STORAGE_KEYS.oilIntervalDays] ?? 0) || 0);
+        const savedOilDate = Math.max(0, Number(saved[STORAGE_KEYS.oilLastChangeAt] ?? 0) || 0);
         if (!mounted) return;
         fuelRef.current = fuel;
         kmPerGallonRef.current = efficiency;
@@ -136,8 +144,12 @@ export default function App() {
         setFuelGaugeMax(gaugeMax);
         setKmPerGallon(efficiency);
         setFuelConfigured(configured);
+        setOilIntervalDays(savedOilInterval);
+        setOilLastChangeAt(savedOilDate);
         setFuelDraft(fuel.toFixed(2));
         setEfficiencyDraft(String(efficiency));
+        setOilIntervalDraft(savedOilInterval ? String(savedOilInterval) : '');
+        setOilDaysSinceDraft(savedOilDate ? String(Math.floor((Date.now() - savedOilDate) / 86_400_000)) : '');
       } catch {
         // Keep usable defaults if device storage is temporarily unavailable.
       } finally {
@@ -158,8 +170,10 @@ export default function App() {
       [STORAGE_KEYS.fuelGaugeMax, String(fuelGaugeMax)],
       [STORAGE_KEYS.kmPerGallon, String(kmPerGallon)],
       [STORAGE_KEYS.fuelConfigured, String(fuelConfigured)],
+      [STORAGE_KEYS.oilIntervalDays, String(oilIntervalDays)],
+      [STORAGE_KEYS.oilLastChangeAt, String(oilLastChangeAt)],
     ]).catch(() => undefined);
-  }, [fuelGallons, fuelGaugeMax, kmPerGallon, fuelConfigured, storageReady]);
+  }, [fuelGallons, fuelGaugeMax, kmPerGallon, fuelConfigured, oilIntervalDays, oilLastChangeAt, storageReady]);
 
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 30_000);
@@ -251,18 +265,30 @@ export default function App() {
   function openSettings() {
     setFuelDraft(fuelConfigured ? fuelGallons.toFixed(2) : '0');
     setEfficiencyDraft(String(kmPerGallon));
+    setOilIntervalDraft(oilIntervalDays ? String(oilIntervalDays) : '');
+    setOilDaysSinceDraft(oilLastChangeAt ? String(Math.floor((Date.now() - oilLastChangeAt) / 86_400_000)) : '');
     setSettingsVisible(true);
   }
 
   function saveSettings() {
     const nextFuel = numberFromInput(fuelDraft);
     const nextEfficiency = numberFromInput(efficiencyDraft);
+    const nextOilInterval = oilIntervalDraft.trim() ? numberFromInput(oilIntervalDraft) : 0;
+    const nextOilDaysSince = oilDaysSinceDraft.trim() ? numberFromInput(oilDaysSinceDraft) : 0;
     if (!Number.isFinite(nextFuel) || nextFuel < 0) {
       Alert.alert('Revisa la gasolina', 'Escribe una cantidad válida de galones, desde 0.');
       return;
     }
     if (!Number.isFinite(nextEfficiency) || nextEfficiency <= 0) {
       Alert.alert('Revisa el rendimiento', 'Escribe un valor válido de kilómetros por galón.');
+      return;
+    }
+    if (!Number.isFinite(nextOilInterval) || nextOilInterval < 0 || (nextOilInterval > 0 && !Number.isInteger(nextOilInterval))) {
+      Alert.alert('Revisa el intervalo', 'Escribe un intervalo de aceite en días enteros, o déjalo vacío.');
+      return;
+    }
+    if (!Number.isFinite(nextOilDaysSince) || nextOilDaysSince < 0 || !Number.isInteger(nextOilDaysSince)) {
+      Alert.alert('Revisa los días', 'Escribe cuántos días han pasado desde el último cambio, usando un número entero.');
       return;
     }
     fuelRef.current = nextFuel;
@@ -272,10 +298,20 @@ export default function App() {
     setFuelGaugeMax(nextFuel);
     setKmPerGallon(nextEfficiency);
     setFuelConfigured(true);
+    setOilIntervalDays(nextOilInterval);
+    setOilLastChangeAt(oilDaysSinceDraft.trim() ? Date.now() - nextOilDaysSince * 86_400_000 : oilLastChangeAt);
     setSettingsVisible(false);
   }
 
+  function registerOilChangeToday() {
+    setOilLastChangeAt(Date.now());
+    setOilDaysSinceDraft('0');
+  }
+
   const speedBands = [10, 20, 30, 50, 70, 150];
+  const oilDaysRemaining = oilIntervalDays > 0 && oilLastChangeAt > 0
+    ? Math.max(0, oilIntervalDays - Math.floor((clock.getTime() - oilLastChangeAt) / 86_400_000))
+    : null;
   const [blinkOn, setBlinkOn] = useState(true);
 
   useEffect(() => {
@@ -295,6 +331,9 @@ export default function App() {
             <View style={styles.distanceReadout}>
               <Text style={[styles.distanceLabel, { color: palette.cardText }]}>DISTANCIA</Text>
               <Text style={[styles.distanceValue, { color: palette.cardText }]}>{shownDistance.toFixed(2)} {distanceUnit.toUpperCase()}</Text>
+              {oilIntervalDays > 0 && <Text style={[styles.oilDashboardNote, { color: palette.cardMuted }]}>
+                {oilDaysRemaining === null ? 'REGISTRA EL ÚLTIMO CAMBIO' : oilDaysRemaining === 0 ? 'ACEITE · REVISAR' : `ACEITE · ${oilDaysRemaining} DÍAS`}
+              </Text>}
             </View>
             <View style={[styles.arrowSlot, styles.arrowSlotRight]} accessibilityLabel="Intermitentes visuales">
               {shownSpeed < 1 && <Text style={[styles.turnIndicator, { opacity: blinkOn ? 1 : 0.25 }]}>▶</Text>}
@@ -389,6 +428,39 @@ export default function App() {
                 </View>
               </View>
 
+              <View style={[styles.settingCard, { backgroundColor: palette.surface }]}>
+                <Text style={[styles.settingLabel, { color: palette.text }]}>Mantenimiento de aceite</Text>
+                <Text style={[styles.settingHint, { color: palette.surfaceMuted }]}>Configúralo según el manual de tu moto</Text>
+                <View style={styles.inputRow}>
+                  <TextInput
+                    accessibilityLabel="Intervalo de cambio de aceite en días"
+                    keyboardType="number-pad"
+                    onChangeText={setOilIntervalDraft}
+                    placeholder="Ej. 90"
+                    placeholderTextColor={palette.muted}
+                    value={oilIntervalDraft}
+                    style={[styles.settingInput, { backgroundColor: palette.input, color: palette.text }]}
+                  />
+                  <Text style={[styles.inputUnit, { color: palette.muted }]}>días</Text>
+                </View>
+                <Text style={[styles.settingHint, { color: palette.surfaceMuted, marginTop: 13 }]}>Días desde el último cambio</Text>
+                <View style={styles.inputRow}>
+                  <TextInput
+                    accessibilityLabel="Días desde el último cambio de aceite"
+                    keyboardType="number-pad"
+                    onChangeText={setOilDaysSinceDraft}
+                    placeholder="Ej. 25"
+                    placeholderTextColor={palette.muted}
+                    value={oilDaysSinceDraft}
+                    style={[styles.settingInput, { backgroundColor: palette.input, color: palette.text }]}
+                  />
+                  <Text style={[styles.inputUnit, { color: palette.muted }]}>días</Text>
+                </View>
+                <Pressable accessibilityRole="button" onPress={registerOilChangeToday} style={styles.oilRegisterButton}>
+                  <Text style={[styles.oilRegisterText, { color: palette.text }]}>Registrar cambio hoy</Text>
+                </Pressable>
+              </View>
+
               <Text style={[styles.settingsDisclaimer, { color: palette.muted }]}>
                 El consumo se descuenta según la distancia medida por GPS. Es una referencia, no una lectura del tanque.
               </Text>
@@ -419,6 +491,7 @@ const styles = StyleSheet.create({
   distanceReadout: { alignItems: 'center', justifyContent: 'center', flex: 1 },
   distanceLabel: { fontSize: 13, letterSpacing: 1.8, fontWeight: '700' },
   distanceValue: { fontSize: 22, fontWeight: '700', letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
+  oilDashboardNote: { marginTop: 3, fontSize: 9, letterSpacing: 1, fontWeight: '700' },
   turnIndicator: { color: '#49AE31', fontSize: 43, lineHeight: 48, fontWeight: '800' },
   speedScaleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 5, marginBottom: 3 },
   speedMark: { flex: 1, textAlign: 'center', fontSize: 24, lineHeight: 30, fontWeight: '800', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
@@ -448,6 +521,8 @@ const styles = StyleSheet.create({
   settingCard: { borderRadius: 18, padding: 16 },
   settingLabel: { fontSize: 15, fontWeight: '700' },
   settingHint: { fontSize: 11, marginTop: 3 },
+  oilRegisterButton: { alignSelf: 'flex-start', paddingVertical: 12, paddingHorizontal: 1, marginTop: 3 },
+  oilRegisterText: { fontSize: 13, fontWeight: '700' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
   settingInput: { height: 48, flex: 1, borderRadius: 13, paddingHorizontal: 14, fontSize: 17, fontWeight: '600' },
   inputUnit: { width: 58, fontSize: 12, fontWeight: '600' },

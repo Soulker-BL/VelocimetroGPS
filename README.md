@@ -8,6 +8,7 @@ App móvil en Expo para ver velocidad y distancia recorrida con GPS. Permite usa
 2. En la terminal, ejecuta `npm start`.
 3. Instala Expo Go en el teléfono y escanea el QR que muestra Expo. El teléfono y la computadora deben estar en la misma red local; si la red no permite la conexión, inicia con `npm start -- --tunnel`.
 4. Acepta el permiso de ubicación al tocar **Iniciar recorrido**.
-5. En el botón de ajustes, configura los kilómetros por galón y la cantidad de gasolina actual. El valor inicial de consumo es 130 km/galón.
+5. En el botón de ajustes, configura los kilómetros por galón, la gasolina actual y el intervalo de cambio de aceite. El intervalo de aceite se configura en días según el manual de la moto; registra la fecha del último cambio para ver la estimación.
 
 La pantalla debe permanecer abierta durante la medición. La gasolina restante se estima con la distancia GPS y queda guardada en el teléfono. Actualiza el nivel en ajustes al cargar combustible. La temperatura aparece como no disponible en Expo Go; para leer grados de batería se necesita código nativo Android y una compilación propia. Esta primera versión no mide en segundo plano ni guarda recorridos cerrados.
+
