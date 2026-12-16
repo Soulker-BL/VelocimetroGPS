@@ -23,6 +23,7 @@ type Point = { latitude: number; longitude: number };
 const STORAGE_KEYS = {
   fuel: '@velocimetro/fuel-gallons',
   fuelGaugeMax: '@velocimetro/fuel-gauge-max',
+  tankCapacity: '@velocimetro/tank-capacity-gallons',
   kmPerGallon: '@velocimetro/km-per-gallon',
   fuelConfigured: '@velocimetro/fuel-configured',
   oilIntervalDays: '@velocimetro/oil-interval-days',
@@ -59,7 +60,7 @@ export default function App() {
             text: '#F2F4F0',
             muted: '#929891',
             card: '#F2F3EF',
-            cardText: '#171A18',
+            cardText: '#F7F8F5',
             cardMuted: '#C7CCC8',
             cardInset: '#E1E4DF',
             meterOff: '#C7CCC6',
@@ -76,7 +77,7 @@ export default function App() {
             text: '#171A18',
             muted: '#838982',
             card: '#151816',
-            cardText: '#F2F4EF',
+            cardText: '#171A18',
             cardMuted: '#555B56',
             cardInset: '#252925',
             meterOff: '#454A45',
@@ -106,6 +107,7 @@ export default function App() {
   const [storageReady, setStorageReady] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [fuelDraft, setFuelDraft] = useState('0');
+  const [tankCapacityDraft, setTankCapacityDraft] = useState('');
   const [efficiencyDraft, setEfficiencyDraft] = useState(String(DEFAULT_KM_PER_GALLON));
   const [oilIntervalDraft, setOilIntervalDraft] = useState('');
   const [oilDaysSinceDraft, setOilDaysSinceDraft] = useState('');
@@ -129,10 +131,8 @@ export default function App() {
           Number(saved[STORAGE_KEYS.kmPerGallon] ?? DEFAULT_KM_PER_GALLON) ||
             DEFAULT_KM_PER_GALLON,
         );
-        const gaugeMax = Math.max(
-          fuel,
-          Number(saved[STORAGE_KEYS.fuelGaugeMax] ?? fuel) || fuel,
-        );
+        const savedCapacity = Number(saved[STORAGE_KEYS.tankCapacity] ?? saved[STORAGE_KEYS.fuelGaugeMax] ?? fuel) || fuel;
+        const gaugeMax = Math.max(fuel, savedCapacity);
         const configured = saved[STORAGE_KEYS.fuelConfigured] === 'true';
         const savedOilInterval = Math.max(0, Number(saved[STORAGE_KEYS.oilIntervalDays] ?? 0) || 0);
         const savedOilDate = Math.max(0, Number(saved[STORAGE_KEYS.oilLastChangeAt] ?? 0) || 0);
@@ -147,6 +147,7 @@ export default function App() {
         setOilIntervalDays(savedOilInterval);
         setOilLastChangeAt(savedOilDate);
         setFuelDraft(fuel.toFixed(2));
+        setTankCapacityDraft(gaugeMax ? String(gaugeMax) : '');
         setEfficiencyDraft(String(efficiency));
         setOilIntervalDraft(savedOilInterval ? String(savedOilInterval) : '');
         setOilDaysSinceDraft(savedOilDate ? String(Math.floor((Date.now() - savedOilDate) / 86_400_000)) : '');
@@ -168,6 +169,7 @@ export default function App() {
     void AsyncStorage.multiSet([
       [STORAGE_KEYS.fuel, String(fuelGallons)],
       [STORAGE_KEYS.fuelGaugeMax, String(fuelGaugeMax)],
+      [STORAGE_KEYS.tankCapacity, String(fuelGaugeMax)],
       [STORAGE_KEYS.kmPerGallon, String(kmPerGallon)],
       [STORAGE_KEYS.fuelConfigured, String(fuelConfigured)],
       [STORAGE_KEYS.oilIntervalDays, String(oilIntervalDays)],
@@ -193,7 +195,7 @@ export default function App() {
   const fuelLevel = fuelConfigured && fuelGaugeMax > 0
     ? Math.max(0, Math.min(1, fuelGallons / fuelGaugeMax))
     : 0;
-  const fuelBarsLit = Math.ceil(fuelLevel * 5);
+  const fuelBarsLit = Math.round(fuelLevel * 5);
   const warningLights = [50, 56, 62, 68, 74].filter((threshold) => shownSpeed >= threshold).length;
   const alertSpeed = shownSpeed >= 80;
   const arrowColor = alertSpeed ? '#E53935' : shownSpeed < 1 ? '#49AE31' : (darkMode ? '#AEB4B9' : '#5C6267');
@@ -275,6 +277,7 @@ export default function App() {
 
   function openSettings() {
     setFuelDraft(fuelConfigured ? fuelGallons.toFixed(2) : '0');
+    setTankCapacityDraft(fuelGaugeMax ? String(fuelGaugeMax) : '');
     setEfficiencyDraft(String(kmPerGallon));
     setOilIntervalDraft(oilIntervalDays ? String(oilIntervalDays) : '');
     setOilDaysSinceDraft(oilLastChangeAt ? String(Math.floor((Date.now() - oilLastChangeAt) / 86_400_000)) : '');
@@ -283,11 +286,20 @@ export default function App() {
 
   function saveSettings() {
     const nextFuel = numberFromInput(fuelDraft);
+    const nextCapacity = tankCapacityDraft.trim() ? numberFromInput(tankCapacityDraft) : 0;
     const nextEfficiency = numberFromInput(efficiencyDraft);
     const nextOilInterval = oilIntervalDraft.trim() ? numberFromInput(oilIntervalDraft) : 0;
     const nextOilDaysSince = oilDaysSinceDraft.trim() ? numberFromInput(oilDaysSinceDraft) : 0;
     if (!Number.isFinite(nextFuel) || nextFuel < 0) {
       Alert.alert('Revisa la gasolina', 'Escribe una cantidad válida de galones, desde 0.');
+      return;
+    }
+    if (!Number.isFinite(nextCapacity) || nextCapacity <= 0) {
+      Alert.alert('Revisa el tanque', 'Indica cuántos galones caben cuando llenas el tanque.');
+      return;
+    }
+    if (nextFuel > nextCapacity) {
+      Alert.alert('Revisa los galones', 'Los galones actuales no pueden superar la capacidad total del tanque.');
       return;
     }
     if (!Number.isFinite(nextEfficiency) || nextEfficiency <= 0) {
@@ -306,7 +318,7 @@ export default function App() {
     kmPerGallonRef.current = nextEfficiency;
     fuelConfiguredRef.current = true;
     setFuelGallons(nextFuel);
-    setFuelGaugeMax(nextFuel);
+    setFuelGaugeMax(nextCapacity);
     setKmPerGallon(nextEfficiency);
     setFuelConfigured(true);
     setOilIntervalDays(nextOilInterval);
@@ -443,8 +455,25 @@ export default function App() {
               </View>
 
               <View style={[styles.settingCard, { backgroundColor: palette.surface }]}>
+                <Text style={[styles.settingLabel, { color: palette.text }]}>Capacidad total del tanque</Text>
+                <Text style={[styles.settingHint, { color: palette.surfaceMuted }]}>Galones que entran cuando lo llenas</Text>
+                <View style={styles.inputRow}>
+                  <TextInput
+                    accessibilityLabel="Capacidad total del tanque en galones"
+                    keyboardType="decimal-pad"
+                    onChangeText={setTankCapacityDraft}
+                    placeholder="Ej. 3.5"
+                    placeholderTextColor={palette.muted}
+                    value={tankCapacityDraft}
+                    style={[styles.settingInput, { backgroundColor: palette.input, color: palette.text }]}
+                  />
+                  <Text style={[styles.inputUnit, { color: palette.muted }]}>galones</Text>
+                </View>
+              </View>
+
+              <View style={[styles.settingCard, { backgroundColor: palette.surface }]}>
                 <Text style={[styles.settingLabel, { color: palette.text }]}>Gasolina actual</Text>
-                <Text style={[styles.settingHint, { color: palette.surfaceMuted }]}>Actualízala al cargar combustible</Text>
+                <Text style={[styles.settingHint, { color: palette.surfaceMuted }]}>Galones que calculas que quedan</Text>
                 <View style={styles.inputRow}>
                   <TextInput
                     accessibilityLabel="Galones de gasolina actuales"
@@ -527,10 +556,10 @@ const styles = StyleSheet.create({
   speedScaleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 5, marginBottom: 3, paddingLeft: 2 },
   speedMark: { flex: 1, textAlign: 'right', paddingRight: 3, fontSize: 15, lineHeight: 19, fontWeight: '700', fontFamily: 'monospace', fontVariant: ['tabular-nums'] },
   speedTrackArea: { width: '100%', height: 54, position: 'relative' },
-  speedSegments: { flexDirection: 'row', gap: 5, height: 54, width: '100%' },
-  segment: { flex: 1, overflow: 'hidden', justifyContent: 'flex-start', zIndex: 1 },
+  speedSegments: { flexDirection: 'row', gap: 4, height: 54, width: '100%', paddingLeft: 4 },
+  segment: { flex: 1, overflow: 'hidden', justifyContent: 'flex-start', zIndex: 1, transform: [{ skewX: '-7deg' }] },
   segmentFill: { height: '100%' },
-  speedTail: { position: 'absolute', width: 20, height: 83, left: -16, top: -11, transform: [{ rotate: '-24deg' }], overflow: 'hidden', zIndex: 0 },
+  speedTail: { position: 'absolute', width: 16, height: 78, left: -10, top: 0, transform: [{ skewX: '-20deg' }], overflow: 'hidden', zIndex: 0 },
   speedTailFill: { position: 'absolute', width: '100%', bottom: 0 },
   readoutsRow: { minHeight: 115, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   speedReadout: { alignItems: 'flex-start', flexShrink: 1 },
